@@ -1,0 +1,321 @@
+name: hidata
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-hidata}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hidata_local}
+      POSTGRES_USER: ${POSTGRES_USER:-hidata}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  redis:
+    image: redis:7.4-alpine
+    command: ['redis-server', '--appendonly', 'yes', '--save', '60', '1']
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 3s
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  object-storage:
+    image: chrislusf/seaweedfs:4.47@sha256:ce9e796f1fe6f06968f4c04bdaf8f678dad9c8acdfef3d244133d71bfa6bf882
+    command:
+      [
+        'server',
+        '-s3',
+        '-ip.bind=0.0.0.0',
+        '-volume.max=0',
+        '-master.volumeSizeLimitMB=64',
+        '-s3.port=8333',
+        '-s3.config=/etc/seaweedfs/s3.json',
+      ]
+    ports:
+      - '${OBJECT_STORAGE_PORT:-9000}:8333'
+    volumes:
+      - seaweedfs_data:/data
+      - ./seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:9333/cluster/status']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  migrate:
+    image: hidata-api:local
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+      args:
+        DATABASE_URL: postgresql://${POSTGRES_USER:-hidata}:${POSTGRES_PASSWORD:-hidata_local}@postgres:5432/${POSTGRES_DB:-hidata}?schema=public
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-hidata}:${POSTGRES_PASSWORD:-hidata_local}@postgres:5432/${POSTGRES_DB:-hidata}?schema=public
+    command: ['npm', 'run', 'db:migrate:deploy']
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+    security_opt:
+      - no-new-privileges:true
+
+  api:
+    image: hidata-api:local
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+      args:
+        DATABASE_URL: postgresql://${POSTGRES_USER:-hidata}:${POSTGRES_PASSWORD:-hidata_local}@postgres:5432/${POSTGRES_DB:-hidata}?schema=public
+    environment:
+      ACCESS_TOKEN_TTL_SECONDS: 900
+      API_HOST: 0.0.0.0
+      API_PORT: 3001
+      API_VERSION: 0.1.0
+      CORS_ORIGINS: http://localhost:${WEB_PORT:-3000}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-hidata}:${POSTGRES_PASSWORD:-hidata_local}@postgres:5432/${POSTGRES_DB:-hidata}?schema=public
+      HEALTH_CHECK_TIMEOUT_MS: 2000
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-local-docker-secret-change-me-at-least-32-characters}
+      JWT_AUDIENCE: hidata-web
+      JWT_ISSUER: hidata-api
+      COOKIE_SECURE: 'false'
+      EMAIL_VERIFICATION_TTL_HOURS: 24
+      NODE_ENV: production
+      PASSWORD_RESET_TTL_MINUTES: 30
+      REDIS_URL: redis://redis:6379
+      REFRESH_TOKEN_TTL_DAYS: 30
+      ANALYTICS_URL: http://analytics:8001
+      ANALYTICS_SERVICE_TOKEN: ${ANALYTICS_SERVICE_TOKEN:-local-analytics-service-token-change-me}
+      ANALYTICS_REQUEST_TIMEOUT_MS: 15000
+      DATASET_MAX_FILE_BYTES: ${DATASET_MAX_FILE_BYTES:-26214400}
+      OBJECT_STORAGE_ENDPOINT: http://object-storage:8333
+      OBJECT_STORAGE_REGION: us-east-1
+      OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET:-hidata-originals}
+      OBJECT_STORAGE_ACCESS_KEY: hidata_local_access
+      OBJECT_STORAGE_SECRET_KEY: hidata_local_secret_change_me
+      OBJECT_STORAGE_FORCE_PATH_STYLE: 'true'
+      OBJECT_STORAGE_AUTO_CREATE_BUCKET: 'true'
+    ports:
+      - '${API_PORT:-3001}:3001'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      object-storage:
+        condition: service_healthy
+      analytics:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/api/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    init: true
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  analytics:
+    build:
+      context: ../../apps/analytics
+      dockerfile: Dockerfile
+    environment:
+      HIDATA_ANALYTICS_DEBUG: 'false'
+      HIDATA_ANALYTICS_ENVIRONMENT: production
+      HIDATA_ANALYTICS_HOST: 0.0.0.0
+      HIDATA_ANALYTICS_LOG_LEVEL: INFO
+      HIDATA_ANALYTICS_PORT: 8001
+      HIDATA_ANALYTICS_READINESS_TIMEOUT_SECONDS: 2.0
+      HIDATA_ANALYTICS_SERVICE_TOKEN: ${ANALYTICS_SERVICE_TOKEN:-local-analytics-service-token-change-me}
+      HIDATA_ANALYTICS_MAX_FILE_SIZE_BYTES: ${DATASET_MAX_FILE_BYTES:-26214400}
+      HIDATA_ANALYTICS_PROFILE_MAX_ROWS: ${HIDATA_ANALYTICS_PROFILE_MAX_ROWS:-250000}
+      HIDATA_ANALYTICS_PROFILE_MAX_COLUMNS: ${HIDATA_ANALYTICS_PROFILE_MAX_COLUMNS:-1000}
+      HIDATA_ANALYTICS_QUERY_TIMEOUT_SECONDS: ${HIDATA_ANALYTICS_QUERY_TIMEOUT_SECONDS:-5}
+      HIDATA_ANALYTICS_QUERY_MAX_ROWS: ${HIDATA_ANALYTICS_QUERY_MAX_ROWS:-1000}
+    ports:
+      - '${ANALYTICS_PORT:-8001}:8001'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health/ready',
+          timeout=2)",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    init: true
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  web:
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:${API_PORT:-3001}/api
+        NEXT_PUBLIC_APP_ENV: production
+    environment:
+      HOSTNAME: 0.0.0.0
+      NODE_ENV: production
+      PORT: 3000
+    ports:
+      - '${WEB_PORT:-3000}:3000'
+    depends_on:
+      api:
+        condition: service_healthy
+      analytics:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+    init: true
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  prometheus:
+    image: prom/prometheus:v3.6.0
+    command: ['--config.file=/etc/prometheus/prometheus.yml', '--storage.tsdb.retention.time=15d']
+    volumes:
+      - ../observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    ports: ['${PROMETHEUS_PORT:-9090}:9090']
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-hidata_local_change_me}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+    volumes:
+      - ../observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports: ['${GRAFANA_PORT:-3002}:3000']
+    depends_on: [prometheus, loki]
+    restart: unless-stopped
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.135.0
+    command: ['--config=/etc/otelcol/config.yml']
+    volumes:
+      - ../observability/otel-collector.yml:/etc/otelcol/config.yml:ro
+    ports: ['4317:4317', '4318:4318']
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.5.5
+    command: ['-config.file=/etc/loki/local-config.yaml']
+    volumes:
+      - ../observability/loki.yml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+    restart: unless-stopped
+
+  promtail:
+    image: grafana/promtail:3.5.5
+    command: ['-config.file=/etc/promtail/config.yml']
+    volumes:
+      - ../observability/promtail.yml:/etc/promtail/config.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on: [loki]
+    restart: unless-stopped
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.77.0
+    environment: { REDIS_ADDR: redis://redis:6379 }
+    depends_on: [redis]
+    restart: unless-stopped
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.17.1
+    environment:
+      DATA_SOURCE_NAME: postgresql://${POSTGRES_USER:-hidata}:${POSTGRES_PASSWORD:-hidata_local}@postgres:5432/${POSTGRES_DB:-hidata}?sslmode=disable
+    depends_on: [postgres]
+    restart: unless-stopped
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.52.1
+    privileged: true
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  seaweedfs_data:
+  prometheus_data:
+  grafana_data:
+  loki_data:

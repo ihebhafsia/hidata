@@ -1,0 +1,48 @@
+{
+  "name": "@hidata/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "nest build",
+    "dev": "nest start --watch",
+    "start": "node dist/main.js",
+    "test": "vitest run --config vitest.config.mjs",
+    "test:integration": "vitest run --config vitest.integration.config.mjs",
+    "test:runtime": "node -e \"Object.assign(process.env,{DATABASE_URL:'postgresql://user:password@localhost:5432/hidata',REDIS_URL:'redis://localhost:6379',JWT_ACCESS_SECRET:'runtime-smoke-secret-at-least-thirty-two-characters',ANALYTICS_SERVICE_TOKEN:'runtime-analytics-secret-at-least-32-characters',OBJECT_STORAGE_ACCESS_KEY:'runtime-key',OBJECT_STORAGE_SECRET_KEY:'runtime-secret'});require('./dist/app.module.js')\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1142.0",
+    "@hidata/config": "0.1.0",
+    "@hidata/database": "0.1.0",
+    "@hidata/types": "0.1.0",
+    "@nestjs/common": "^11.1.9",
+    "@nestjs/config": "^4.0.2",
+    "@nestjs/core": "^11.1.9",
+    "@nestjs/jwt": "11.0.1",
+    "@nestjs/platform-express": "^11.1.9",
+    "@nestjs/swagger": "^11.2.3",
+    "argon2": "0.45.1",
+    "bullmq": "5.81.5",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.3",
+    "cookie-parser": "1.4.7",
+    "fflate": "0.8.3",
+    "helmet": "^8.1.0",
+    "ioredis": "^5.8.2",
+    "pdfkit": "0.17.2",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.2.1"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.16",
+    "@nestjs/testing": "^11.1.9",
+    "@types/cookie-parser": "1.4.10",
+    "@types/express": "^5.0.6",
+    "@types/multer": "2.3.0",
+    "@types/pdfkit": "0.17.6",
+    "@types/supertest": "^6.0.3",
+    "supertest": "^7.1.4"
+  }
+}

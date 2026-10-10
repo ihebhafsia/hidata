@@ -1,0 +1,9 @@
+.next
+dist
+coverage
+node_modules
+package-lock.json
+apps/analytics/.venv
+apps/analytics/*.egg-info
+apps/web/next-env.d.ts
+packages/database/node_modules/.prisma

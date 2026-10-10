@@ -1,0 +1,73 @@
+{
+  "name": "hidata",
+  "version": "0.1.0",
+  "private": true,
+  "description": "HiData AI-powered business analytics platform",
+  "license": "UNLICENSED",
+  "packageManager": "npm@10.9.0",
+  "engines": {
+    "node": ">=22.11 <23",
+    "npm": ">=10.9 <11"
+  },
+  "workspaces": [
+    "packages/types",
+    "packages/config",
+    "packages/validation",
+    "packages/ui",
+    "packages/database",
+    "apps/api",
+    "apps/web"
+  ],
+  "overrides": {
+    "@nestjs/swagger": {
+      "js-yaml": "5.4.2"
+    }
+  },
+  "scripts": {
+    "build": "npm run db:generate && npm run build:packages && npm run build:apps && npm run build:analytics",
+    "build:analytics": "python -m build apps/analytics",
+    "build:apps": "npm run build --workspace @hidata/api && npm run build --workspace @hidata/web",
+    "build:packages": "npm run build --workspace @hidata/types && npm run build --workspace @hidata/config && npm run build --workspace @hidata/validation && npm run build --workspace @hidata/ui && npm run build --workspace @hidata/database",
+    "ci": "npm run lint && npm run typecheck && npm run test && npm run build && npm run test:runtime",
+    "db:format": "npm run prisma:format --workspace @hidata/database",
+    "db:generate": "npm run prisma:generate --workspace @hidata/database",
+    "db:migrate:deploy": "npm run prisma:migrate:deploy --workspace @hidata/database",
+    "db:migrate:dev": "npm run prisma:migrate:dev --workspace @hidata/database",
+    "db:validate": "npm run prisma:validate --workspace @hidata/database",
+    "dev": "npm run build:packages && concurrently --kill-others-on-fail --names web,api,analytics --prefix-colors blue,magenta,green \"npm:dev:web\" \"npm:dev:api\" \"npm:dev:analytics\"",
+    "dev:analytics": "python -m uvicorn hidata_analytics.main:app --app-dir apps/analytics/src --host 0.0.0.0 --port 8001 --reload",
+    "dev:api": "npm run dev --workspace @hidata/api",
+    "dev:infra": "docker compose -f infrastructure/docker/compose.yaml up -d postgres redis object-storage",
+    "dev:web": "npm run dev --workspace @hidata/web",
+    "docker:down": "docker compose -f infrastructure/docker/compose.yaml down",
+    "docker:logs": "docker compose -f infrastructure/docker/compose.yaml logs -f",
+    "docker:up": "docker compose -f infrastructure/docker/compose.yaml up --build",
+    "format": "prettier --write . && python -m ruff format apps/analytics",
+    "format:check": "prettier --check . && python -m ruff format --check apps/analytics",
+    "lint": "npm run lint:ts && npm run lint:analytics",
+    "lint:analytics": "python -m ruff check apps/analytics && python -m ruff format --check apps/analytics",
+    "lint:ts": "eslint . --max-warnings=0",
+    "test": "npm run test:ts && npm run test:analytics",
+    "test:integration": "npm run db:migrate:deploy && npm run test:integration --workspace @hidata/api",
+    "test:runtime": "npm run test:runtime --workspace @hidata/api",
+    "test:analytics": "python -m pytest apps/analytics",
+    "test:ts": "npm run db:generate && npm run build:packages && npm run test --workspaces --if-present",
+    "typecheck": "npm run db:generate && npm run typecheck:ts && npm run typecheck:analytics",
+    "typecheck:analytics": "python -m mypy apps/analytics/src apps/analytics/tests",
+    "typecheck:ts": "npm run build:packages && npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.1",
+    "@next/eslint-plugin-next": "16.4.0",
+    "@types/node": "22.19.1",
+    "concurrently": "9.2.5",
+    "eslint": "9.39.1",
+    "eslint-config-prettier": "10.1.8",
+    "eslint-plugin-react-hooks": "7.0.1",
+    "globals": "16.5.0",
+    "prettier": "3.7.4",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.50.1",
+    "vitest": "4.1.11"
+  }
+}

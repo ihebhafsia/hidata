@@ -1,0 +1,30 @@
+{
+  "name": "@hidata/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "next build",
+    "dev": "next dev --hostname 0.0.0.0 --port 3000",
+    "start": "next start --hostname 0.0.0.0 --port 3000",
+    "test": "vitest run --config vitest.config.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@hidata/config": "0.1.0",
+    "@hidata/types": "0.1.0",
+    "@hidata/ui": "0.1.0",
+    "next": "16.4.0",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "sharp": "0.35.5",
+    "zod": "^4.2.1"
+  },
+  "devDependencies": {
+    "@next/eslint-plugin-next": "16.4.0",
+    "@tailwindcss/postcss": "^4.1.18",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "postcss": "^8.5.6",
+    "tailwindcss": "^4.1.18"
+  }
+}

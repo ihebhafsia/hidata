@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+.npm-cache/
+.venv/
+venv/
+
+# Build output
+.next/
+dist/
+coverage/
+htmlcov/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Generated code
+packages/database/node_modules/.prisma/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Logs and runtime files
+*.log
+*.pid
+npm-debug.log*
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Test artifacts
+test-results/
+playwright-report/
+__pycache__/
+*.py[cod]
+.coverage*
+*.tsbuildinfo

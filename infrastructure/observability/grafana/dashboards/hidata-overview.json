@@ -1,0 +1,14 @@
+{
+  "title": "HiData V1 Overview",
+  "uid": "hidata-v1",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "panels": [
+    { "type": "stat", "title": "API requests / sec", "gridPos": { "x": 0, "y": 0, "w": 6, "h": 6 }, "targets": [{ "expr": "sum(rate(hidata_http_requests_total[5m]))" }] },
+    { "type": "stat", "title": "API error rate", "gridPos": { "x": 6, "y": 0, "w": 6, "h": 6 }, "targets": [{ "expr": "sum(rate(hidata_http_requests_total{status=~\"5..\"}[5m])) / clamp_min(sum(rate(hidata_http_requests_total[5m])), 0.001)" }] },
+    { "type": "timeseries", "title": "API p95 latency", "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 }, "targets": [{ "expr": "histogram_quantile(0.95, sum by (le) (rate(hidata_http_request_duration_seconds_bucket[5m])))" }] },
+    { "type": "timeseries", "title": "Analytics p95 latency", "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 }, "targets": [{ "expr": "histogram_quantile(0.95, sum by (le) (rate(hidata_analytics_http_request_duration_seconds_bucket[5m])))" }] },
+    { "type": "timeseries", "title": "Service memory", "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 }, "targets": [{ "expr": "process_resident_memory_bytes" }] }
+  ]
+}

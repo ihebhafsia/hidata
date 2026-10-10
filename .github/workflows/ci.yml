@@ -1,0 +1,109 @@
+name: Continuous integration
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Install, validate, test, and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: hidata
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_USER: hidata
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hidata -d hidata" --health-interval 5s --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://hidata:ci-only@localhost:5432/hidata?schema=public
+      JWT_ACCESS_SECRET: ci-only-secret-value-at-least-thirty-two-characters
+      ANALYTICS_SERVICE_TOKEN: ci-only-analytics-secret-at-least-thirty-two-characters
+      OBJECT_STORAGE_ACCESS_KEY: ci-only-key
+      OBJECT_STORAGE_SECRET_KEY: ci-only-secret
+      COOKIE_SECURE: 'false'
+      NEXT_PUBLIC_API_URL: http://localhost:3001/api
+      NEXT_PUBLIC_APP_ENV: test
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.11.0
+          cache: npm
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: apps/analytics/pyproject.toml
+
+      - name: Install Node.js dependencies
+        run: npm ci
+
+      - name: Install analytics dependencies
+        run: python -m pip install -e "./apps/analytics[dev]"
+
+      - name: Validate Prisma schema
+        run: npm run db:validate
+
+      - name: Validate Compose configuration
+        run: docker compose -f infrastructure/docker/compose.yaml config --quiet
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm run test
+
+      - name: Apply database migrations
+        run: npm run db:migrate:deploy
+
+      - name: Run API integration tests
+        run: npm run test:integration
+
+      - name: Check Node.js production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Check Python environment consistency
+        run: python -m pip check
+
+      - name: Build production artifacts
+        run: npm run build
+
+      - name: Smoke-test compiled API module loading
+        run: npm run test:runtime
+
+      - name: Build production containers
+        run: docker compose -f infrastructure/docker/compose.yaml build api analytics web
+
+      - name: Start release stack
+        run: docker compose -f infrastructure/docker/compose.yaml up -d --wait postgres redis object-storage analytics migrate api web
+
+      - name: Run critical-path E2E release gate
+        run: python scripts/acceptance/phase-14.py
+
+      - name: Capture failed service logs
+        if: failure()
+        run: docker compose -f infrastructure/docker/compose.yaml logs --no-color --tail=300

@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "hidata-api",
+      "credentials": [
+        {
+          "accessKey": "hidata_local_access",
+          "secretKey": "hidata_local_secret_change_me"
+        }
+      ],
+      "actions": ["Admin", "Read", "List", "Tagging", "Write"]
+    }
+  ]
+}

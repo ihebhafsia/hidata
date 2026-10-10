@@ -1,0 +1,9 @@
+order_date,region,category,revenue,customer,email
+2026-01-03,North,Electronics,1200,Acme,ops@acme.example
+2026-01-03,North,Electronics,1200,Acme,ops@acme.example
+2026-02-11, south ,Furniture,850,Globex,sales@globex.example
+2026-03-18,West,Electronics,,Initech,contact@initech.example
+2026-04-02,EAST,Office Supplies,"1,050",Umbrella,hello@umbrella.example
+2026-05-17,North,Electronics,5100,Acme,invalid-email
+2026-06-21,South,Furniture,920,,support@example.com
+not-a-date,West,Electronics,-45,Stark,finance@stark.example
